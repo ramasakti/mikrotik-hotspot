@@ -84,15 +84,17 @@ func TestAdminCanCreateHotspotUser(t *testing.T) {
 	})
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut || r.URL.Path != "/rest/ip/hotspot/user" {
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/rest/ip/hotspot/user":
+			fmt.Fprint(w, `{".id":"*1","name":"siswa-001","password":"secret","profile":"siswa","disabled":"false"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/ip/hotspot/user":
+			fmt.Fprint(w, `[{".id":"*1","name":"siswa-001","password":"secret","profile":"siswa","disabled":"false"}]`)
+		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
-
-			return
 		}
-
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{".id":"*1","name":"siswa-001","profile":"siswa","disabled":"false"}`)
 	}))
 	t.Cleanup(server.Close)
 
@@ -114,6 +116,72 @@ func TestAdminCanCreateHotspotUser(t *testing.T) {
 	}
 	if !hash.Check("secret", user.PasswordHash) {
 		t.Fatal("password was not hashed")
+	}
+}
+
+func TestIndexStoresMikrotikOnlyUsers(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User, func(u *models.User) {
+		u.Role = "admin"
+	})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `[{".id":"*7","name":"siswa-baru","password":"secret","profile":"Guru","disabled":"true"}]`)
+	}))
+	t.Cleanup(server.Close)
+
+	services.From(client.Context()).MikroTik = mikrotik.NewClient(server.URL, "user", "pass")
+
+	client.ActingAs(&admin).Get("/users").AssertOK().AssertInertia("Users/Index")
+
+	user, err := model.Query[models.HotspotUser]().WhereEq("name", "siswa-baru").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user.MikrotikID == nil || *user.MikrotikID != "*7" {
+		t.Fatalf("unexpected mikrotik id: %v", user.MikrotikID)
+	}
+	if user.Profile != models.ProfileGuru {
+		t.Fatalf("unexpected profile: %q", user.Profile)
+	}
+	if !user.Disabled {
+		t.Fatal("expected the user to be disabled")
+	}
+	if !hash.Check("secret", user.PasswordHash) {
+		t.Fatal("expected the MikroTik password to be hashed")
+	}
+}
+
+func TestIndexDoesNotStoreMikrotikUsersWithUnknownProfile(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User, func(u *models.User) {
+		u.Role = "admin"
+	})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/rest/ip/hotspot/user" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `[{".id":"*9","name":"user-default","password":"secret","profile":"default","disabled":"false"}]`)
+	}))
+	t.Cleanup(server.Close)
+
+	services.From(client.Context()).MikroTik = mikrotik.NewClient(server.URL, "user", "pass")
+
+	client.ActingAs(&admin).Get("/users").AssertOK().AssertInertia("Users/Index")
+
+	exists, err := model.Query[models.HotspotUser]().WhereEq("name", "user-default").Exists(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Fatal("expected users with unsupported profiles to be skipped")
 	}
 }
 

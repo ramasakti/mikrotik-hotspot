@@ -32,6 +32,7 @@ func NewClient(baseURL, username, password string) *Client {
 type User struct {
 	ID       string `json:".id"`
 	Name     string `json:"name"`
+	Password string `json:"password"`
 	Profile  string `json:"profile"`
 	Disabled string `json:"disabled"`
 }

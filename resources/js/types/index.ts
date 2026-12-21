@@ -13,8 +13,8 @@ export interface HotspotUser {
     name: string;
     profile: Profile;
     disabled: boolean;
-    created_at: string;
-    updated_at: string;
+    source: 'both' | 'mikrotik' | 'database';
+    suggestion?: string;
 }
 
 export interface SharedProps {

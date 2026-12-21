@@ -3,7 +3,9 @@ package hotspotusers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -21,6 +23,16 @@ import (
 type IndexFilters struct {
 	Search  string `json:"search"`
 	Profile string `json:"profile"`
+}
+
+type SyncedHotspotUser struct {
+	ID         int64          `json:"id"`
+	MikrotikID *string        `json:"mikrotik_id"`
+	Name       string         `json:"name"`
+	Profile    models.Profile `json:"profile"`
+	Disabled   bool           `json:"disabled"`
+	Source     string         `json:"source"`
+	Suggestion string         `json:"suggestion"`
 }
 
 type StoreHotspotUser struct {
@@ -64,19 +76,73 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	users, err := model.Query[models.HotspotUser]().
-		WhereContainsIf(filters.Search != "", "name", filters.Search).
-		WhereEqIf(models.Profile(filters.Profile).Valid(), "profile", models.Profile(filters.Profile)).
-		OrderBy("name").
-		Get(r)
+	databaseUsers, err := model.Query[models.HotspotUser]().OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Users/Index", inertia.Props{
-		"users":   users,
-		"filters": filters,
-	})
+	remoteUsers, err := services.From(r).MikroTik.ListUsers(r)
+	if err != nil {
+		users := make([]SyncedHotspotUser, 0, len(databaseUsers))
+		for _, local := range databaseUsers {
+			users = append(users, SyncedHotspotUser{ID: local.ID, MikrotikID: local.MikrotikID, Name: local.Name, Profile: local.Profile, Disabled: local.Disabled, Source: "database", Suggestion: "MikroTik tidak dapat diakses; periksa sinkronisasi"})
+		}
+		return inertia.Render("Users/Index", inertia.Props{"users": users, "filters": filters, "mikrotik_error": true})
+	}
+
+	byName := make(map[string]models.HotspotUser, len(databaseUsers))
+	for _, user := range databaseUsers {
+		byName[strings.ToLower(user.Name)] = user
+	}
+
+	users := make([]SyncedHotspotUser, 0, len(databaseUsers)+len(remoteUsers))
+	seen := make(map[string]bool)
+	for _, remote := range remoteUsers {
+		name := strings.ToLower(remote.Name)
+		seen[name] = true
+		if local, ok := byName[name]; ok {
+			users = append(users, SyncedHotspotUser{ID: local.ID, MikrotikID: &remote.ID, Name: local.Name, Profile: local.Profile, Disabled: local.Disabled, Source: "both"})
+			continue
+		}
+
+		profile := models.Profile(strings.ToLower(strings.TrimSpace(remote.Profile)))
+		disabled, _ := strconv.ParseBool(remote.Disabled)
+		if !profile.Valid() {
+			users = append(users, SyncedHotspotUser{MikrotikID: &remote.ID, Name: remote.Name, Profile: profile, Disabled: disabled, Source: "mikrotik", Suggestion: fmt.Sprintf("Belum disimpan: profil MikroTik %q tidak dikenali. Ubah profil di MikroTik menjadi siswa, guru, atau admin.", remote.Profile)})
+			continue
+		}
+
+		passwordHash, hashErr := hash.Make(r, remote.Password)
+		if hashErr != nil {
+			return web.Fail(hashErr)
+		}
+		local := models.HotspotUser{MikrotikID: &remote.ID, Name: remote.Name, PasswordHash: passwordHash, Profile: profile, Disabled: disabled}
+		if err := model.Create(r, &local); err != nil {
+			return web.Fail(err)
+		}
+		byName[name] = local
+		users = append(users, SyncedHotspotUser{ID: local.ID, MikrotikID: &remote.ID, Name: remote.Name, Profile: profile, Disabled: disabled, Source: "mikrotik", Suggestion: "Ditambahkan ke database"})
+	}
+
+	for _, local := range databaseUsers {
+		if seen[strings.ToLower(local.Name)] {
+			continue
+		}
+		users = append(users, SyncedHotspotUser{ID: local.ID, MikrotikID: local.MikrotikID, Name: local.Name, Profile: local.Profile, Disabled: local.Disabled, Source: "database", Suggestion: "Tambahkan ke MikroTik atau hapus dari database"})
+	}
+
+	filtered := users[:0]
+	for _, user := range users {
+		if filters.Search != "" && !strings.Contains(strings.ToLower(user.Name), strings.ToLower(filters.Search)) {
+			continue
+		}
+		if filters.Profile != "" && string(user.Profile) != filters.Profile {
+			continue
+		}
+		filtered = append(filtered, user)
+	}
+
+	return inertia.Render("Users/Index", inertia.Props{"users": filtered, "filters": filters})
 }
 
 func Create(r *web.Request) *web.Response {

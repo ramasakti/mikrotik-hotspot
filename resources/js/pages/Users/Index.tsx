@@ -98,7 +98,7 @@ export default function Index({ users, filters }: Props) {
                                         Status
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                                        MikroTik ID
+                                        Sinkronisasi
                                     </th>
                                     <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
                                         Aksi
@@ -114,13 +114,16 @@ export default function Index({ users, filters }: Props) {
                                     </tr>
                                 ) : (
                                     users.map((user) => (
-                                        <tr key={user.id} className="hover:bg-gray-50">
+                                        <tr
+                                            key={`${user.source}-${user.mikrotik_id ?? user.id}-${user.name}`}
+                                            className="hover:bg-gray-50"
+                                        >
                                             <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
                                                 {user.name}
                                             </td>
                                             <td className="whitespace-nowrap px-6 py-4">
                                                 <span
-                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${profileBadgeClasses[user.profile as Profile]}`}
+                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${profileBadgeClasses[user.profile as Profile] ?? 'bg-gray-100 text-gray-800 ring-gray-600/20'}`}
                                                 >
                                                     {profileLabels[user.profile as Profile] ?? user.profile}
                                                 </span>
@@ -136,25 +139,46 @@ export default function Index({ users, filters }: Props) {
                                                     {user.disabled ? 'Nonaktif' : 'Aktif'}
                                                 </span>
                                             </td>
-                                            <td className="whitespace-nowrap px-6 py-4 font-mono text-xs text-gray-500">
-                                                {user.mikrotik_id ?? '-'}
+                                            <td className="px-6 py-4 text-sm">
+                                                <span
+                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                                                        user.source === 'both'
+                                                            ? 'bg-green-100 text-green-800 ring-green-600/20'
+                                                            : user.source === 'mikrotik'
+                                                              ? 'bg-blue-100 text-blue-800 ring-blue-600/20'
+                                                              : 'bg-yellow-100 text-yellow-800 ring-yellow-600/20'
+                                                    }`}
+                                                >
+                                                    {user.source === 'both'
+                                                        ? 'Sinkron'
+                                                        : user.source === 'mikrotik'
+                                                          ? 'MikroTik'
+                                                          : 'Database'}
+                                                </span>
+                                                {user.suggestion && (
+                                                    <div className="mt-1 text-xs text-gray-500">{user.suggestion}</div>
+                                                )}
                                             </td>
                                             <td className="whitespace-nowrap px-6 py-4 text-right text-sm">
-                                                <div className="flex justify-end gap-2">
-                                                    <Link
-                                                        href={`/users/${user.id}/edit`}
-                                                        className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-                                                    >
-                                                        Edit
-                                                    </Link>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => destroy(user)}
-                                                        className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100"
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
+                                                {user.id > 0 ? (
+                                                    <div className="flex justify-end gap-2">
+                                                        <Link
+                                                            href={`/users/${user.id}/edit`}
+                                                            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                                                        >
+                                                            Edit
+                                                        </Link>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => destroy(user)}
+                                                            className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-gray-500">Belum tersinkron</span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))
