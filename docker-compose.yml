@@ -5,6 +5,8 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
+            args:
+                GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
         image: mikrotik-hotspot:latest
         init: true
         restart: unless-stopped
@@ -22,7 +24,7 @@ services:
             SERVER_SHUTDOWN_TIMEOUT: ${SERVER_SHUTDOWN_TIMEOUT:-20}
             LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
             LOG_LEVEL: ${LOG_LEVEL:-info}
-            DATABASE_URL: ${DATABASE_URL}
+            DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
             DB_STICKY: ${DB_STICKY:-true}
             SESSION_DRIVER: database
             SESSION_TABLE: sessions

@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.7
-
 FROM oven/bun:1-debian AS frontend
 
 WORKDIR /app
@@ -17,9 +15,16 @@ FROM golang:1.27-bookworm AS build
 
 WORKDIR /src
 
-ENV GOPROXY=https://goproxy.cn,direct
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 
 COPY go.mod go.sum ./
+RUN for i in 1 2 3; do \
+        go mod download && break; \
+        if [ "$i" -eq 3 ]; then exit 1; fi; \
+        echo "go mod download gagal (percobaan $i), mencoba lagi..."; \
+        sleep 3; \
+    done
 
 COPY . .
 
@@ -60,6 +65,6 @@ ENV APP_ENV=production \
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8000/up || exit 1
+    CMD curl -fsS "http://127.0.0.1:${SERVER_PORT:-8000}/up" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
