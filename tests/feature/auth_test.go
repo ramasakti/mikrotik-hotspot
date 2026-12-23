@@ -91,6 +91,8 @@ func TestAdminCanCreateHotspotUser(t *testing.T) {
 			fmt.Fprint(w, `{".id":"*1","name":"siswa-001","password":"secret","profile":"siswa","disabled":"false"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/rest/ip/hotspot/user":
 			fmt.Fprint(w, `[{".id":"*1","name":"siswa-001","password":"secret","profile":"siswa","disabled":"false"}]`)
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/ip/hotspot/active":
+			fmt.Fprint(w, `[{".id":"*A1","user":"siswa-001","address":"192.168.88.10","mac-address":"AA:BB:CC:DD:EE:FF","uptime":"1h2m3s"}]`)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -106,6 +108,12 @@ func TestAdminCanCreateHotspotUser(t *testing.T) {
 		"profile":  "siswa",
 		"disabled": false,
 	}).AssertRedirect("/users")
+
+	client.ActingAs(&admin).Get("/users").AssertOK().
+		AssertProp("users.0.active", true).
+		AssertProp("users.0.uptime", "1h2m3s").
+		AssertProp("users.0.address", "192.168.88.10").
+		AssertProp("users.0.mac_address", "AA:BB:CC:DD:EE:FF")
 
 	user, err := model.Query[models.HotspotUser]().WhereEq("name", "siswa-001").First(client.Context())
 	if err != nil {
@@ -133,7 +141,10 @@ func TestIndexStoresMikrotikOnlyUsers(t *testing.T) {
 
 	services.From(client.Context()).MikroTik = mikrotik.NewClient(server.URL, "user", "pass")
 
-	client.ActingAs(&admin).Get("/users").AssertOK().AssertInertia("Users/Index")
+	client.ActingAs(&admin).Get("/users").AssertOK().AssertInertia("Users/Index").
+		AssertProp("users.0.name", "siswa-baru").
+		AssertProp("users.0.active", false).
+		AssertProp("users.0.uptime", "")
 
 	user, err := model.Query[models.HotspotUser]().WhereEq("name", "siswa-baru").First(client.Context())
 	if err != nil {
@@ -160,15 +171,17 @@ func TestIndexDoesNotStoreMikrotikUsersWithUnknownProfile(t *testing.T) {
 	})
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/rest/ip/hotspot/user" {
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/ip/hotspot/user":
+			fmt.Fprint(w, `[{".id":"*9","name":"user-default","password":"secret","profile":"default","disabled":"false"}]`)
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/ip/hotspot/active":
+			fmt.Fprint(w, `[]`)
+		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
-
-			return
 		}
-
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `[{".id":"*9","name":"user-default","password":"secret","profile":"default","disabled":"false"}]`)
 	}))
 	t.Cleanup(server.Close)
 

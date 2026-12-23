@@ -9,9 +9,10 @@ import (
 type Profile string
 
 const (
-	ProfileSiswa Profile = "siswa"
-	ProfileGuru  Profile = "guru"
-	ProfileAdmin Profile = "admin"
+	ProfileSiswa   Profile = "siswa"
+	ProfileGuru    Profile = "guru"
+	ProfileAdmin   Profile = "admin"
+	ProfileDefault Profile = "default"
 )
 
 func (p Profile) Valid() bool {

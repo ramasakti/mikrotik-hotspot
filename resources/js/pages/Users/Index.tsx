@@ -98,6 +98,12 @@ export default function Index({ users, filters }: Props) {
                                         Status
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                        Koneksi
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                        Lama Aktif
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
                                         Sinkronisasi
                                     </th>
                                     <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
@@ -108,7 +114,7 @@ export default function Index({ users, filters }: Props) {
                             <tbody className="divide-y divide-gray-200 bg-white">
                                 {users.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-10 text-center text-sm text-gray-500">
+                                        <td colSpan={7} className="px-6 py-10 text-center text-sm text-gray-500">
                                             Belum ada user hotspot.
                                         </td>
                                     </tr>
@@ -138,6 +144,25 @@ export default function Index({ users, filters }: Props) {
                                                 >
                                                     {user.disabled ? 'Nonaktif' : 'Aktif'}
                                                 </span>
+                                            </td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-sm">
+                                                <span
+                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                                                        user.active
+                                                            ? 'bg-emerald-100 text-emerald-800 ring-emerald-600/20'
+                                                            : 'bg-gray-100 text-gray-700 ring-gray-500/20'
+                                                    }`}
+                                                >
+                                                    {user.active ? 'Online' : 'Offline'}
+                                                </span>
+                                                {user.active && (user.address || user.mac_address) && (
+                                                    <div className="mt-1 text-xs text-gray-500">
+                                                        {[user.address, user.mac_address].filter(Boolean).join(' · ')}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-700">
+                                                {user.active && user.uptime ? user.uptime : '-'}
                                             </td>
                                             <td className="px-6 py-4 text-sm">
                                                 <span

@@ -13,6 +13,10 @@ export interface HotspotUser {
     name: string;
     profile: Profile;
     disabled: boolean;
+    active: boolean;
+    uptime: string;
+    address: string;
+    mac_address: string;
     source: 'both' | 'mikrotik' | 'database';
     suggestion?: string;
 }

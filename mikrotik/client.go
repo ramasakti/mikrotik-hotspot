@@ -37,6 +37,18 @@ type User struct {
 	Disabled string `json:"disabled"`
 }
 
+type ActiveUser struct {
+	ID         string `json:".id"`
+	Server     string `json:"server"`
+	User       string `json:"user"`
+	Address    string `json:"address"`
+	MacAddress string `json:"mac-address"`
+	LoginBy    string `json:"login-by"`
+	Uptime     string `json:"uptime"`
+	BytesIn    string `json:"bytes-in"`
+	BytesOut   string `json:"bytes-out"`
+}
+
 type CreateUser struct {
 	Server   string `json:"server"`
 	Name     string `json:"name"`
@@ -89,6 +101,25 @@ func (e *Error) Friendly() string {
 	}
 
 	return "Terjadi kesalahan saat menghubungi MikroTik."
+}
+
+func (c *Client) ActiveUsers(ctx context.Context) ([]ActiveUser, error) {
+	res, err := c.do(ctx, http.MethodGet, "/ip/hotspot/active", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+
+	if err := c.ensureSuccess(res); err != nil {
+		return nil, err
+	}
+
+	var users []ActiveUser
+	if err := json.NewDecoder(res.Body).Decode(&users); err != nil {
+		return nil, &Error{Err: err}
+	}
+
+	return users, nil
 }
 
 func (c *Client) ListUsers(ctx context.Context) ([]User, error) {

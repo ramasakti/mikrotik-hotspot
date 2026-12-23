@@ -31,6 +31,10 @@ type SyncedHotspotUser struct {
 	Name       string         `json:"name"`
 	Profile    models.Profile `json:"profile"`
 	Disabled   bool           `json:"disabled"`
+	Active     bool           `json:"active"`
+	Uptime     string         `json:"uptime"`
+	Address    string         `json:"address"`
+	MacAddress string         `json:"mac_address"`
 	Source     string         `json:"source"`
 	Suggestion string         `json:"suggestion"`
 }
@@ -90,6 +94,13 @@ func Index(r *web.Request) *web.Response {
 		return inertia.Render("Users/Index", inertia.Props{"users": users, "filters": filters, "mikrotik_error": true})
 	}
 
+	activeByUser := make(map[string]mikrotik.ActiveUser)
+	if activeUsers, activeErr := services.From(r).MikroTik.ActiveUsers(r); activeErr == nil {
+		for _, active := range activeUsers {
+			activeByUser[strings.ToLower(active.User)] = active
+		}
+	}
+
 	byName := make(map[string]models.HotspotUser, len(databaseUsers))
 	for _, user := range databaseUsers {
 		byName[strings.ToLower(user.Name)] = user
@@ -129,6 +140,15 @@ func Index(r *web.Request) *web.Response {
 			continue
 		}
 		users = append(users, SyncedHotspotUser{ID: local.ID, MikrotikID: local.MikrotikID, Name: local.Name, Profile: local.Profile, Disabled: local.Disabled, Source: "database", Suggestion: "Tambahkan ke MikroTik atau hapus dari database"})
+	}
+
+	for i := range users {
+		if active, ok := activeByUser[strings.ToLower(users[i].Name)]; ok {
+			users[i].Active = true
+			users[i].Uptime = active.Uptime
+			users[i].Address = active.Address
+			users[i].MacAddress = active.MacAddress
+		}
 	}
 
 	filtered := users[:0]
